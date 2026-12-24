@@ -40,6 +40,8 @@ def detect(args):
     path = Path(args.recipe)
     if path.exists():
         raise ValueError(f"Recipe already exists: {path}. Choose another --recipe to detect again.")
+    if path.with_suffix('.png').resolve() in {source, *map(Path, artwork)}:
+        raise ValueError(f"The preview {path.with_suffix('.png')} would overwrite an input image. Choose another --recipe.")
     path.write_text(json.dumps(recipe, indent=2) + '\n')
     preview(sheet, regions).save(path.with_suffix('.png'))
     print(f"Saved {path} and {path.with_suffix('.png')}: {len(regions)} regions, {sum(r['replace'] for r in regions)} arrow candidates.")
@@ -172,7 +174,8 @@ def construct(args):
     output = Path(args.output)
     if output.suffix.lower() != '.png':
         raise ValueError('--output must end in .png')
-    if output.resolve() in {resolve(recipe['sheet']).resolve(), *(resolve(n).resolve() for n in recipe['sources'])}:
+    written = {output.resolve(), *(output.with_suffix(s).resolve() for s in ('.preview.png', '.overlay.png'))}
+    if written & {resolve(recipe['sheet']).resolve(), *(resolve(n).resolve() for n in recipe['sources'])}:
         raise ValueError('Output must not overwrite a source image.')
     output.parent.mkdir(parents=True, exist_ok=True)
     result = sheet.copy()

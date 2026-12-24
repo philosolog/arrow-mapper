@@ -46,3 +46,26 @@ class CliTests(unittest.TestCase):
             self.assertEqual(len(atlas), 1)
             self.assertEqual(atlas[0].attrib['name'], 'sprite_000')
             self.assertNotEqual(run('build').returncode, 0)
+
+    def test_previews_never_replace_input_artwork(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            sheet = Image.new('RGBA', (100, 100))
+            ImageDraw.Draw(sheet).rectangle((10, 10, 89, 89), fill='red')
+            for name in ('sheet.png', 'atlas.preview.png'):
+                sheet.save(root / name)
+            before = (root / 'sheet.png').read_bytes()
+
+            def run(*args):
+                return subprocess.run(
+                    [sys.executable, str(SCRIPT), *args], cwd=root,
+                    capture_output=True, text=True,
+                )
+
+            detect = ('detect', '--source', 'sheet.png', '--sheet')
+            self.assertEqual(run(*detect, 'sheet.png', '--recipe', 'sheet.json').returncode, 1)
+            self.assertFalse((root / 'sheet.json').exists())
+            self.assertEqual(run(*detect, 'atlas.preview.png', '--recipe', 'recipe.json').returncode, 0)
+            self.assertEqual(run('build', '--recipe', 'recipe.json', '--output', 'atlas.png').returncode, 1)
+            for name in ('sheet.png', 'atlas.preview.png'):
+                self.assertEqual((root / name).read_bytes(), before)
